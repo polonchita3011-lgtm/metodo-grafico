@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Método Gráfico</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron&display=swap" rel="stylesheet">
+<script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+<style>
+  body {
+    font-family: 'Orbitron', sans-serif;
+    background-color: #0d0d0d;
+    color: #00ffea;
+    margin: 20px;
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .panel {
+    width: 40%;
+  }
+
+  h2 {
+    color: #00ffd5;
+    text-align: center;
+  }
+
+  h3 {
+    color: #00ffd5;
+  }
+
+  input, select {
+    width: 60px;
+    margin: 2px;
+    padding: 5px;
+    border-radius: 8px;
+    border: 1px solid #00ffea;
+    background-color: #1a1a1a;
+    color: #00ffea;
+    transition: all 0.3s;
+  }
+
+  input:focus, select:focus {
+    border: 1px solid #ff00ff;
+    box-shadow: 0 0 10px #ff00ff;
+    outline: none;
+  }
+
+  button {
+    background-color: #00ffea;
+    border: none;
+    border-radius: 12px;
+    color: #0d0d0d;
+    padding: 8px 16px;
+    margin: 5px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+
+  button:hover {
+    background-color: #ff00ff;
+    color: #ffffff;
+    box-shadow: 0 0 15px #ff00ff;
+  }
+
+  .restriccion {
+    margin-bottom: 5px;
+  }
+
+  #resultado {
+    margin-top: 10px;
+    font-size: 18px;
+    color: #ff00ff;
+  }
+
+  #grafico {
+    border: 2px solid #00ffea;
+    border-radius: 12px;
+    background-color: #111111;
+    width: 700px;
+    height: 500px;
+    margin-left: 30px;
+  }
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <h2>Método Gráfico</h2>
+
+  <h3>Restricciones (a1*x + a2*y ≤|≥|= b)</h3>
+  <div id="restricciones-container"></div>
+  <button onclick="agregarRestriccion()">Agregar restricción</button>
+
+  <h3>Función Objetivo (z = c1*x + c2*y)</h3>
+  <select id="tipoObj">
+    <option value="max">Maximizar</option>
+    <option value="min">Minimizar</option>
+  </select>
+  z = <input id="c1" placeholder="c1"> x + <input id="c2" placeholder="c2"> y
+
+  <br><br>
+  <button onclick="resolver()">Calcular</button>
+
+  <h3>Resultados:</h3>
+  <div id="resultado"></div>
+</div>
+
+<div id="grafico"></div>
+
+<script>
+let restriccionCount = 0;
+
+function agregarRestriccion() {
+    restriccionCount++;
+    const container = document.getElementById('restricciones-container');
+    const div = document.createElement('div');
+    div.className = 'restriccion';
+    div.innerHTML = `R${restriccionCount}: 
+        <input id="a1_${restriccionCount}" placeholder="a1"> x + 
+        <input id="a2_${restriccionCount}" placeholder="a2"> y 
+        <select id="tipo_${restriccionCount}">
+          <option value="<=">≤</option>
+          <option value=">=">≥</option>
+          <option value="=">=</option>
+        </select> 
+        <input id="b_${restriccionCount}" placeholder="b">`;
+    container.appendChild(div);
+}
+
+function interseccion(a1,b1,c1, a2,b2,c2) {
+    const det = a1*b2 - a2*b1;
+    if (det === 0) return null;
+    const x = (c1*b2 - c2*b1)/det;
+    const y = (a1*c2 - a2*c1)/det;
+    return {x,y};
+}
+
+function esFactible(p, restricciones) {
+    for (let r of restricciones) {
+        if (r.tipo=="<=" && r.a1*p.x + r.a2*p.y > r.b + 1e-6) return false;
+        if (r.tipo==">=" && r.a1*p.x + r.a2*p.y < r.b - 1e-6) return false;
+        if (r.tipo=="=" && Math.abs(r.a1*p.x + r.a2*p.y - r.b) > 1e-6) return false;
+    }
+    if(p.x<0 || p.y<0) return false;
+    return true;
+}
+
+function ordenarVertices(vertices) {
+    const cx = vertices.reduce((sum,p)=>sum+p.x,0)/vertices.length;
+    const cy = vertices.reduce((sum,p)=>sum+p.y,0)/vertices.length;
+    return vertices.sort((a,b)=>Math.atan2(a.y-cy,a.x-cx)-Math.atan2(b.y-cy,b.x-cx));
+}
+
+function resolver() {
+    const restricciones = [];
+    for (let i=1;i<=restriccionCount;i++) {
+        const a1 = parseFloat(document.getElementById(`a1_${i}`).value) || 0;
+        const a2 = parseFloat(document.getElementById(`a2_${i}`).value) || 0;
+        const b  = parseFloat(document.getElementById(`b_${i}`).value) || Infinity;
+        const tipo = document.getElementById(`tipo_${i}`).value;
+        restricciones.push({a1,a2,b,tipo});
+    }
+
+    const c1 = parseFloat(document.getElementById('c1').value) || 0;
+    const c2 = parseFloat(document.getElementById('c2').value) || 0;
+    const tipoObj = document.getElementById('tipoObj').value;
+
+    const vertices = [];
+    for (let i=0;i<restricciones.length;i++) {
+        for (let j=i+1;j<restricciones.length;j++) {
+            const p = interseccion(restricciones[i].a1, restricciones[i].a2, restricciones[i].b,
+                                    restricciones[j].a1, restricciones[j].a2, restricciones[j].b);
+            if (p && esFactible(p, restricciones)) vertices.push(p);
+        }
+    }
+
+    for (let r of restricciones) {
+        if (r.a1!==0) vertices.push({x:r.b/r.a1, y:0});
+        if (r.a2!==0) vertices.push({x:0, y:r.b/r.a2});
+    }
+    vertices.push({x:0,y:0});
+
+    const factibles = vertices.filter(p => esFactible(p, restricciones));
+    if(factibles.length===0){
+        document.getElementById('resultado').innerHTML = "No hay región factible.";
+        Plotly.purge('grafico');
+        return;
+    }
+
+    let bestZ = (tipoObj=="max")?-Infinity:Infinity, bestP = null;
+    for (let p of factibles) {
+        const z = c1*p.x + c2*p.y;
+        if((tipoObj=="max" && z>bestZ) || (tipoObj=="min" && z<bestZ)) {
+            bestZ=z; bestP=p;
+        }
+    }
+
+    document.getElementById('resultado').innerHTML = `${tipoObj=="max"?"Máximo":"Mínimo"} z = ${bestZ.toFixed(2)} en (x=${bestP.x.toFixed(2)}, y=${bestP.y.toFixed(2)})`;
+
+    const traces = restricciones.map((r,i)=>{
+        const x=[0, r.a1!==0?r.b/r.a1:0];
+        const y=[r.a2!==0?r.b/r.a2:0,0];
+        return {x,y,type:'scatter',mode:'lines',name:`R${i+1}`, line:{color:'#00ffea', width:2}};
+    });
+
+    const sorted = ordenarVertices(factibles);
+    traces.push({
+        x: sorted.map(p=>p.x).concat([sorted[0].x]),
+        y: sorted.map(p=>p.y).concat([sorted[0].y]),
+        fill:'toself',
+        fillcolor:'rgba(0,255,234,0.4)',  // sombreado más visible
+        line:{color:'#00ffea', width:2},
+        type:'scatter',
+        name:'Región factible'
+    });
+
+    traces.push({x: factibles.map(p=>p.x), y: factibles.map(p=>p.y), mode:'markers', type:'scatter', name:'Puntos factibles', marker:{color:'#00ffea', size:8}});
+    traces.push({x:[bestP.x], y:[bestP.y], mode:'markers', type:'scatter', name:'Óptimo', marker:{color:'#ff00ff', size:12}});
+
+    Plotly.newPlot('grafico', traces, {
+        title:'Método Gráfico',
+        paper_bgcolor:'#0d0d0d',
+        plot_bgcolor:'#111111',
+        xaxis:{title:'x', gridcolor:'#333333', color:'#00ffea'},
+        yaxis:{title:'y', gridcolor:'#333333', color:'#00ffea'}
+    });
+}
+
+agregarRestriccion();
+agregarRestriccion();
+</script>
+
+</body>
+</html>
